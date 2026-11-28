@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpellClimb Arena — Host Control Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #070b19; color: #f8fafc; }
+    h1, h2, .brand { font-family: 'Fredoka', sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-6 bg-[radial-gradient(circle_at_top,#1e1b4b_0%,#070b19_70%)]">
+  <div class="max-w-4xl w-full bg-slate-900/90 border border-indigo-500/30 rounded-3xl p-8 shadow-2xl backdrop-blur">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6 mb-6">
+      <div>
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">TEACHER / HOST PANEL</span>
+        <h1 class="text-4xl font-bold mt-2 bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 bg-clip-text text-transparent">🏆 SpellClimb Arena</h1>
+        <p class="text-slate-400 text-sm mt-1">Spelling Bee Staircase Race • Live Classroom Projector & Multi-Device System</p>
+      </div>
+      <div class="flex gap-3">
+        <a href="/spectator.html" target="_blank" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
+          📺 Open Projector Screen ↗
+        </a>
+        <a href="/player.html" target="_blank" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-sky-500/20">
+          📱 Open Player View ↗
+        </a>
+      </div>
+    </div>
+
+    <div id="setupBox" class="grid md:grid-cols-2 gap-6">
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Competition Format</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="selectMode('1v1')" id="mode-1v1" class="mode-btn py-3 rounded-xl border-2 border-amber-400 bg-amber-500/20 font-bold text-amber-300">1v1 Duel</button>
+            <button type="button" onclick="selectMode('2v2')" id="mode-2v2" class="mode-btn py-3 rounded-xl border border-slate-700 bg-slate-800/70 font-bold text-slate-300">2v2 Team</button>
+            <button type="button" onclick="selectMode('ffa')" id="mode-ffa" class="mode-btn py-3 rounded-xl border border-slate-700 bg-slate-800/70 font-bold text-slate-300">1v1v1v1v1</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Total Staircase Stages (5 to 15)</label>
+          <input id="stagesInput" type="number" min="5" max="15" value="10" class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-white font-bold focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <button onclick="createRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-lg shadow-xl shadow-emerald-500/20 transition cursor-pointer">
+          🚀 Create Live Arena Room
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Custom Word List (Optional — Format: WORD | Clue)</label>
+        <textarea id="customWordsInput" rows="7" placeholder="Leave empty to use built-in Grade 4–9 Computer Science & English words, OR enter your own:&#10;ALGORITHM | Step-by-step problem solving rules&#10;KEYBOARD | Input device used for typing&#10;INTERNET | Global network of computers" class="w-full p-3.5 rounded-xl bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-400"></textarea>
+      </div>
+    </div>
+
+    <div id="roomBox" class="hidden space-y-6">
+      <p id="firebaseStatus" class="text-xs text-slate-400" role="status">Connecting to Firebase...</p>
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-950/80 border border-amber-400/40 rounded-2xl p-5">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-widest text-amber-400">ROOM PIN CODE</p>
+          <div class="flex items-center gap-4 mt-1">
+            <span id="roomPinDisplay" class="text-5xl font-black tracking-widest text-white">----</span>
+            <span id="roomModeBadge" class="px-3 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold text-sm uppercase">1V1</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <a id="projectorLinkBtn" href="/spectator.html" target="_blank" class="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
+            📺 Launch Projector Screen
+          </a>
+          <button id="startBtn" onclick="startMatch()" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/25 cursor-pointer">
+            ▶ START RACE
+          </button>
+          <button onclick="resetMatch()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm cursor-pointer">
+            🔄 Reset
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-3">Connected Contenders (<span id="playerCount">0</span>)</h3>
+        <div id="playersList" class="grid sm:grid-cols-2 md:grid-cols-4 gap-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/firebase-persistence.js"></script>
+  <script>
+    const socket = io();
+    let selectedMode = '1v1';
+    let currentCode = null;
+
+    function selectMode(mode) {
+      selectedMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = 'mode-btn py-3 rounded-xl border border-slate-700 bg-slate-800/70 font-bold text-slate-300';
+      });
+      document.getElementById('mode-' + mode).className = 'mode-btn py-3 rounded-xl border-2 border-amber-400 bg-amber-500/20 font-bold text-amber-300';
+    }
+
+    function createRoom() {
+      const totalStages = document.getElementById('stagesInput').value;
+      const rawWords = document.getElementById('customWordsInput').value.trim();
+      const customWords = [];
+      if (rawWords) {
+        rawWords.split('\n').forEach(line => {
+          const [w, c] = line.split('|');
+          if (w && w.trim().length >= 3) {
+            customWords.push({ word: w.trim().toUpperCase(), clue: (c || 'Spell the word').trim() });
+          }
+        });
+      }
+      socket.emit('create_room', { mode: selectedMode, totalStages, customWords });
+    }
+
+    function startMatch() {
+      if (currentCode) socket.emit('start_match', { code: currentCode });
+    }
+
+    function resetMatch() {
+      if (currentCode) socket.emit('reset_match', { code: currentCode });
+    }
+
+    function renderRoom(room) {
+      currentCode = room.code;
+      if (window.firebasePersistence) {
+        window.firebasePersistence.saveRoom(room).catch(error => {
+          console.error('Could not save room to Firebase:', error);
+        });
+        if (room.status === 'finished') {
+          window.firebasePersistence.saveFinishedMatch(room).catch(error => {
+            console.error('Could not save match results to Firebase:', error);
+          });
+        }
+      }
+      document.getElementById('setupBox').classList.add('hidden');
+      document.getElementById('roomBox').classList.remove('hidden');
+      document.getElementById('roomPinDisplay').textContent = room.code;
+      document.getElementById('roomModeBadge').textContent = `${room.mode.toUpperCase()} • ${room.totalStages} STAGES`;
+      document.getElementById('projectorLinkBtn').href = `/spectator.html?pin=${room.code}`;
+      document.getElementById('playerCount').textContent = room.players.length;
+
+      const list = document.getElementById('playersList');
+      if (room.players.length === 0) {
+        list.innerHTML = `<div class="col-span-full text-center py-8 border border-dashed border-slate-700 rounded-2xl text-slate-400 text-sm">Waiting for students to join via <b>/player.html</b> with PIN <b>${room.code}</b>...</div>`;
+        return;
+      }
+      list.innerHTML = room.players.map(p => `
+        <div class="p-4 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center gap-3">
+          <div class="text-3xl">${p.avatar}</div>
+          <div>
+            <div class="font-bold text-white">${p.name}</div>
+            <div class="text-xs text-slate-400">Stage ${p.stage}/${room.totalStages} ${p.team ? '• Team ' + p.team : ''}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    socket.on('room_created', renderRoom);
+    socket.on('room_update', renderRoom);
+    socket.on('match_started', renderRoom);
+    socket.on('player_climbed', data => renderRoom(data.room));
+    socket.on('match_finished', renderRoom);
+    socket.on('room_reset', renderRoom);
+    socket.on('player_stumbled', data => renderRoom(data.room));
+    socket.on('error_msg', msg => alert(msg));
+
+    window.addEventListener('firebase-persistence-status', event => {
+      const status = document.getElementById('firebaseStatus');
+      status.textContent = event.detail.message;
+      status.className = `text-xs ${event.detail.isError ? 'text-rose-400' : 'text-emerald-400'}`;
+    });
+  </script>
+</body>
+</html>

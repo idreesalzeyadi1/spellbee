@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpellClimb Arena — Student Player</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #070b19; color: #fff; }
+    .font-display { font-family: 'Fredoka', sans-serif; }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px); }
+      75% { transform: translateX(10px); }
+    }
+    .shake-card { animation: shake 0.35s ease-in-out; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(circle_at_top,#1e1b4b_0%,#070b19_75%)]">
+
+  <div id="joinCard" class="max-w-md w-full bg-slate-900 border border-indigo-500/30 rounded-3xl p-7 shadow-2xl">
+    <div class="text-center mb-6">
+      <div class="text-5xl mb-2">🐝</div>
+      <h1 class="font-display text-3xl font-bold text-amber-300">Join SpellClimb</h1>
+      <p class="text-slate-400 text-sm">Enter Room PIN & your name to race up the stairs!</p>
+    </div>
+
+    <div class="space-y-4">
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-400 mb-1">4-Digit Room PIN</label>
+        <input id="roomCodeInput" type="text" maxlength="4" placeholder="1234" class="w-full text-center text-3xl font-black tracking-widest py-3 rounded-xl bg-slate-800 border border-slate-700 focus:border-amber-400 focus:outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Your Name</label>
+        <input id="playerNameInput" type="text" maxlength="16" placeholder="e.g. Ayesha / Bilal" class="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 font-bold focus:border-amber-400 focus:outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Team (Only used in 2v2 Mode)</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="setTeam('A')" id="btnTeamA" class="py-2.5 rounded-xl border-2 border-sky-400 bg-sky-500/20 text-sky-300 font-bold">Team A</button>
+          <button type="button" onclick="setTeam('B')" id="btnTeamB" class="py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-slate-300 font-bold">Team B</button>
+        </div>
+      </div>
+      <button onclick="joinArena()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-extrabold text-lg shadow-xl cursor-pointer">
+        ⚡ Enter Arena
+      </button>
+    </div>
+  </div>
+
+  <div id="lobbyCard" class="hidden max-w-md w-full bg-slate-900 border border-emerald-500/30 rounded-3xl p-8 text-center shadow-2xl">
+    <div id="myAvatar" class="text-7xl mb-3">🚀</div>
+    <h2 id="myNameDisplay" class="font-display text-3xl font-bold text-white">Player</h2>
+    <p class="text-emerald-400 font-bold text-sm mt-1">Connected to Room <span id="lobbyPin">----</span></p>
+    <div class="mt-6 p-4 rounded-2xl bg-slate-800/80 text-slate-300 text-sm animate-pulse">
+      👀 Look at the Projector Screen! Waiting for Teacher to start the race...
+    </div>
+  </div>
+
+  <div id="gameCard" class="hidden max-w-xl w-full bg-slate-900 border border-indigo-500/40 rounded-3xl p-6 shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
+      <div>
+        <span class="text-xs font-bold uppercase text-slate-400">CLIMBING PROGRESS</span>
+        <div id="stageIndicator" class="font-display text-2xl font-bold text-amber-400">Stage 1 / 10</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="streakBadge" class="hidden px-3 py-1 rounded-full bg-orange-500/20 border border-orange-400 text-orange-300 font-extrabold text-xs">🔥 3x STREAK</span>
+        <button onclick="speakWord()" class="px-4 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 font-bold text-sm cursor-pointer">
+          🔊 Hear Word
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 text-center mb-5">
+      <div class="text-[11px] font-bold uppercase tracking-widest text-indigo-300 mb-1">💡 CLUE / DEFINITION</div>
+      <div id="clueText" class="text-base font-semibold text-slate-100">Step-by-step instructions</div>
+    </div>
+
+    <div id="slotsContainer" class="flex flex-wrap justify-center gap-2 mb-6"></div>
+    <div id="tilesContainer" class="flex flex-wrap justify-center gap-2.5 mb-6"></div>
+
+    <div class="grid grid-cols-3 gap-3">
+      <button onclick="clearBlanks()" class="py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-sm cursor-pointer">
+        ⌫ Clear
+      </button>
+      <button onclick="submitSpelling()" id="submitBtn" class="col-span-2 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-base shadow-lg cursor-pointer">
+        ✅ Submit & Climb
+      </button>
+    </div>
+    <p id="feedbackMsg" class="text-center text-sm font-bold mt-3 h-5"></p>
+  </div>
+
+  <div id="finishCard" class="hidden max-w-md w-full bg-slate-900 border border-amber-400/40 rounded-3xl p-8 text-center shadow-2xl">
+    <div class="text-7xl mb-3">🏆</div>
+    <h2 class="font-display text-3xl font-bold text-amber-300">Race Finished!</h2>
+    <p class="text-slate-300 text-sm mt-2">Check the Projector Screen for the Live Podium & Standings!</p>
+  </div>
+
+  <script>
+    const socket = io();
+    let roomCode = '';
+    let selectedTeam = 'A';
+    let currentPuzzle = null;
+    let userFill = [];
+    let isLocked = false;
+
+    function setTeam(t) {
+      selectedTeam = t;
+      document.getElementById('btnTeamA').className = t === 'A'
+        ? 'py-2.5 rounded-xl border-2 border-sky-400 bg-sky-500/20 text-sky-300 font-bold'
+        : 'py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-slate-300 font-bold';
+      document.getElementById('btnTeamB').className = t === 'B'
+        ? 'py-2.5 rounded-xl border-2 border-pink-400 bg-pink-500/20 text-pink-300 font-bold'
+        : 'py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-slate-300 font-bold';
+    }
+
+    function joinArena() {
+      roomCode = document.getElementById('roomCodeInput').value.trim();
+      const name = document.getElementById('playerNameInput').value.trim();
+      if (!roomCode || !name) return alert('Please enter Room PIN and your Name!');
+      socket.emit('join_player', { code: roomCode, name, team: selectedTeam });
+    }
+
+    function speakWord() {
+      if (!currentPuzzle || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(currentPuzzle.fullWordForTTS.toLowerCase());
+      utter.rate = 0.85;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function renderPuzzle(stage, totalStages, puzzle) {
+      currentPuzzle = puzzle;
+      userFill = [...puzzle.pattern];
+      document.getElementById('stageIndicator').textContent = `Stage ${stage} / ${totalStages}`;
+      document.getElementById('clueText').textContent = puzzle.clue;
+      document.getElementById('feedbackMsg').textContent = '';
+      renderSlotsAndTiles();
+      speakWord();
+    }
+
+    function renderSlotsAndTiles() {
+      const slotsDiv = document.getElementById('slotsContainer');
+      slotsDiv.innerHTML = userFill.map((ch, idx) => {
+        const isFixed = currentPuzzle.pattern[idx] !== '_';
+        return `
+          <div onclick="${!isFixed ? `removeSlot(${idx})` : ''}"
+               class="w-11 h-13 py-2.5 rounded-xl font-display text-2xl font-bold flex items-center justify-center border-2 select-none ${
+                 isFixed
+                   ? 'bg-slate-800 border-slate-600 text-slate-300'
+                   : ch !== '_'
+                   ? 'bg-amber-400/20 border-amber-400 text-amber-300 cursor-pointer'
+                   : 'bg-slate-950 border-dashed border-indigo-400/60 text-indigo-400'
+               }">
+            ${ch === '_' ? '' : ch}
+          </div>
+        `;
+      }).join('');
+
+      const tilesDiv = document.getElementById('tilesContainer');
+      tilesDiv.innerHTML = currentPuzzle.tiles.map(letter => `
+        <button onclick="fillNextBlank('${letter}')"
+                class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-display text-xl font-bold shadow cursor-pointer">
+          ${letter}
+        </button>
+      `).join('');
+    }
+
+    function fillNextBlank(letter) {
+      if (isLocked) return;
+      const nextIdx = userFill.findIndex(ch => ch === '_');
+      if (nextIdx !== -1) {
+        userFill[nextIdx] = letter.toUpperCase();
+        renderSlotsAndTiles();
+      }
+    }
+
+    function removeSlot(idx) {
+      if (isLocked) return;
+      if (currentPuzzle.pattern[idx] === '_') {
+        userFill[idx] = '_';
+        renderSlotsAndTiles();
+      }
+    }
+
+    function clearBlanks() {
+      if (isLocked || !currentPuzzle) return;
+      userFill = [...currentPuzzle.pattern];
+      renderSlotsAndTiles();
+    }
+
+    function submitSpelling() {
+      if (isLocked || !currentPuzzle) return;
+      if (userFill.includes('_')) {
+        document.getElementById('feedbackMsg').textContent = '⚠️ Fill all missing blanks first!';
+        document.getElementById('feedbackMsg').className = 'text-center text-sm font-bold mt-3 h-5 text-amber-400';
+        return;
+      }
+      socket.emit('submit_answer', { code: roomCode, answer: userFill.join('') });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('gameCard').classList.contains('hidden') || isLocked) return;
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        fillNextBlank(e.key);
+      } else if (e.key === 'Backspace') {
+        for (let i = userFill.length - 1; i >= 0; i--) {
+          if (currentPuzzle.pattern[i] === '_' && userFill[i] !== '_') {
+            userFill[i] = '_';
+            renderSlotsAndTiles();
+            break;
+          }
+        }
+      } else if (e.key === 'Enter') {
+        submitSpelling();
+      }
+    });
+
+    socket.on('player_joined', ({ player, room }) => {
+      document.getElementById('joinCard').classList.add('hidden');
+      document.getElementById('lobbyCard').classList.remove('hidden');
+      document.getElementById('myAvatar').textContent = player.avatar;
+      document.getElementById('myNameDisplay').textContent = player.name;
+      document.getElementById('lobbyPin').textContent = room.code;
+    });
+
+    socket.on('new_puzzle', ({ stage, totalStages, puzzle }) => {
+      document.getElementById('lobbyCard').classList.add('hidden');
+      document.getElementById('finishCard').classList.add('hidden');
+      document.getElementById('gameCard').classList.remove('hidden');
+      renderPuzzle(stage, totalStages, puzzle);
+    });
+
+    socket.on('answer_result', ({ correct, stage, streak, nextPuzzle }) => {
+      const card = document.getElementById('gameCard');
+      const fb = document.getElementById('feedbackMsg');
+      if (correct) {
+        fb.textContent = '🎉 Correct! Climbing up!';
+        fb.className = 'text-center text-sm font-bold mt-3 h-5 text-emerald-400';
+        const sb = document.getElementById('streakBadge');
+        if (streak >= 3) {
+          sb.textContent = `🔥 ${streak}x STREAK`;
+          sb.classList.remove('hidden');
+        } else {
+          sb.classList.add('hidden');
+        }
+        renderPuzzle(stage, Number(document.getElementById('stageIndicator').textContent.split('/')[1]), nextPuzzle);
+      } else {
+        isLocked = true;
+        card.classList.add('shake-card');
+        fb.textContent = '❌ Wrong spelling! 1.5s freeze penalty...';
+        fb.className = 'text-center text-sm font-bold mt-3 h-5 text-rose-400';
+        setTimeout(() => {
+          card.classList.remove('shake-card');
+          isLocked = false;
+          clearBlanks();
+          fb.textContent = '';
+        }, 1500);
+      }
+    });
+
+    socket.on('match_finished', () => {
+      document.getElementById('gameCard').classList.add('hidden');
+      document.getElementById('finishCard').classList.remove('hidden');
+    });
+
+    socket.on('room_reset', () => {
+      document.getElementById('gameCard').classList.add('hidden');
+      document.getElementById('finishCard').classList.add('hidden');
+      document.getElementById('lobbyCard').classList.remove('hidden');
+    });
+
+    socket.on('error_msg', msg => alert(msg));
+  </script>
+</body>
+</html>

@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpellClimb Arena — Live Projector Spectator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: #060918;
+      color: #fff;
+      overflow: hidden;
+    }
+    .font-display { font-family: 'Fredoka', sans-serif; }
+
+    /* Live Video-Like Moving Stage Backdrop Animations */
+    @keyframes auroraSweep {
+      0% { transform: translate(-15%, -10%) rotate(0deg) scale(1); }
+      50% { transform: translate(15%, 10%) rotate(180deg) scale(1.25); }
+      100% { transform: translate(-15%, -10%) rotate(360deg) scale(1); }
+    }
+    .aurora-orb-1 {
+      animation: auroraSweep 22s ease-in-out infinite;
+    }
+    .aurora-orb-2 {
+      animation: auroraSweep 28s ease-in-out infinite reverse;
+    }
+
+    @keyframes stageSpotSweep1 {
+      0%, 100% { transform: rotate(-28deg) scaleY(1.1); opacity: 0.45; }
+      50% { transform: rotate(22deg) scaleY(1.25); opacity: 0.75; }
+    }
+    @keyframes stageSpotSweep2 {
+      0%, 100% { transform: rotate(26deg) scaleY(1.15); opacity: 0.4; }
+      50% { transform: rotate(-24deg) scaleY(1.2); opacity: 0.7; }
+    }
+    .spotlight-beam-left {
+      transform-origin: bottom center;
+      animation: stageSpotSweep1 9s ease-in-out infinite;
+    }
+    .spotlight-beam-right {
+      transform-origin: bottom center;
+      animation: stageSpotSweep2 11s ease-in-out infinite;
+    }
+
+    @keyframes gridScroll {
+      0% { background-position: 0px 0px; }
+      100% { background-position: 60px 60px; }
+    }
+    .moving-cyber-grid {
+      background-image:
+        linear-gradient(to right, rgba(99, 102, 241, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.14) 1px, transparent 1px);
+      background-size: 60px 60px;
+      animation: gridScroll 4s linear infinite;
+    }
+
+    /* Staircase Step Glow */
+    .stair-step {
+      transition: all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.6), inset 0 2px 0 rgba(255,255,255,0.25);
+      backdrop-filter: blur(6px);
+    }
+    .stair-step.occupied {
+      border-color: #fbbf24;
+      box-shadow: 0 0 32px rgba(251, 191, 36, 0.55), inset 0 2px 8px rgba(255,255,255,0.45);
+    }
+
+    /* Smooth Climbing Avatar */
+    .climber-token {
+      transition: left 0.65s cubic-bezier(0.34, 1.56, 0.64, 1), bottom 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes hopBounce {
+      0% { transform: translate(-50%, 0) scale(1); }
+      40% { transform: translate(-50%, -36px) scale(1.25); }
+      75% { transform: translate(-50%, 4px) scale(0.95); }
+      100% { transform: translate(-50%, 0) scale(1); }
+    }
+    .hopping { animation: hopBounce 0.65s ease-out; }
+
+    @keyframes floatCrown {
+      0%, 100% { transform: translateY(0) rotate(-4deg); }
+      50% { transform: translateY(-10px) rotate(4deg); }
+    }
+    .trophy-float { animation: floatCrown 2.4s ease-in-out infinite; }
+
+    /* Cinematic Victory Finale Animations */
+    @keyframes godRaysSpin {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+    .god-rays {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 180vmax; height: 180vmax;
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(251, 191, 36, 0.24) 0deg 10deg,
+        transparent 10deg 20deg
+      );
+      animation: godRaysSpin 18s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes shockwave {
+      0% { transform: translate(-50%, -50%) scale(0.1); opacity: 1; border-width: 12px; }
+      100% { transform: translate(-50%, -50%) scale(3.5); opacity: 0; border-width: 1px; }
+    }
+    .shockwave-ring {
+      position: absolute; top: 50%; left: 50%;
+      width: 300px; height: 300px;
+      border-radius: 9999px;
+      border: 8px solid #fbbf24;
+      animation: shockwave 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes crownDrop {
+      0% { transform: translateY(-160px) scale(2) rotate(-25deg); opacity: 0; }
+      60% { transform: translateY(8px) scale(0.92) rotate(6deg); opacity: 1; }
+      100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+    }
+    .crown-drop { animation: crownDrop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+    @keyframes podiumRise {
+      0% { transform: translateY(100%); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .podium-rise { animation: podiumRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between p-5 select-none relative">
+
+  <!-- Full-Screen Live Moving Stage Motion Canvas -->
+  <canvas id="bgMotionCanvas" class="fixed inset-0 w-full h-full pointer-events-none z-0"></canvas>
+
+  <!-- PIN Entry Overlay -->
+  <div id="pinOverlay" class="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-6">
+    <div class="max-w-md w-full bg-slate-900 border border-amber-400/40 rounded-3xl p-8 text-center shadow-2xl">
+      <div class="text-5xl mb-3">📺</div>
+      <h1 class="font-display text-3xl font-bold text-amber-300">Projector Spectator Mode</h1>
+      <p class="text-slate-400 text-sm mt-1 mb-6">Enter the 4-digit Room PIN from the Teacher Host Panel</p>
+      <input id="pinInput" type="text" maxlength="4" placeholder="1234" class="w-full text-center text-4xl font-black tracking-[0.4em] py-4 rounded-2xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-amber-400 mb-4" />
+      <button onclick="connectSpectator()" class="w-full py-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-lg cursor-pointer">
+        Connect Live Screen
+      </button>
+    </div>
+  </div>
+
+  <!-- Big 3-2-1 Countdown Overlay -->
+  <div id="countdownOverlay" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center">
+    <div id="countdownNumber" class="font-display text-[13rem] font-black text-amber-400 drop-shadow-[0_0_50px_rgba(251,191,36,0.85)] animate-bounce">3</div>
+  </div>
+
+  <!-- Deep Cinematic Victory & Standings Overlay -->
+  <div id="victoryOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm overflow-hidden flex flex-col items-center justify-center p-6">
+    <div class="god-rays"></div>
+    <div class="shockwave-ring"></div>
+    <div class="shockwave-ring" style="animation-delay: 0.25s; border-color: #38bdf8;"></div>
+
+    <!-- Phase 2: Champion Spotlight -->
+    <div id="championSpotlight" class="relative z-10 text-center transition-all duration-700">
+      <div class="crown-drop text-8xl mb-2">👑</div>
+      <div id="champAvatar" class="text-9xl drop-shadow-[0_0_40px_rgba(251,191,36,0.9)]">🚀</div>
+      <div class="mt-4 px-6 py-1.5 rounded-full bg-amber-400/20 border border-amber-400 text-amber-300 font-extrabold tracking-widest text-sm inline-block">
+        GRAND SPELLING CHAMPION
+      </div>
+      <h2 id="champName" class="font-display text-6xl font-black mt-2 bg-gradient-to-r from-amber-200 via-yellow-400 to-orange-400 bg-clip-text text-transparent">
+        PLAYER NAME
+      </h2>
+      <p id="champTime" class="text-slate-300 text-xl font-bold mt-1">Completed in 00.0s</p>
+    </div>
+
+    <!-- Phase 3: Staggered Standings Podium -->
+    <div id="standingsPodium" class="hidden relative z-10 w-full max-w-5xl mt-6">
+      <h3 class="font-display text-4xl font-bold text-center text-amber-300 mb-8 tracking-wide">🏆 FINAL ARENA STANDINGS</h3>
+      <div id="podiumColumns" class="grid grid-cols-3 gap-6 items-end h-72 px-6"></div>
+      <div id="restLeaderboard" class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header class="relative z-10 flex items-center justify-between bg-slate-900/75 border border-indigo-500/30 rounded-2xl px-6 py-3 backdrop-blur-md shadow-xl">
+    <div class="flex items-center gap-4">
+      <span class="font-display text-2xl font-bold text-amber-400">🏆 SPELLCLIMB ARENA</span>
+      <span id="hudMode" class="px-3 py-1 rounded-lg bg-indigo-500/25 text-indigo-300 text-xs font-extrabold uppercase">1V1 DUEL</span>
+      <span class="px-3 py-1 rounded-lg bg-slate-800/90 text-slate-300 text-xs font-bold">PIN: <b id="hudPin" class="text-amber-300">----</b></span>
+    </div>
+
+    <div class="flex items-center gap-6">
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">ELAPSED TIME</div>
+        <div id="hudTimer" class="font-display text-3xl font-bold text-emerald-400 tabular-nums">00:00</div>
+      </div>
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-widest text-slate-400 font-bold">SUMMIT GOAL</div>
+        <div id="hudGoal" class="font-display text-3xl font-bold text-amber-300">STAGE 10</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Stage: 3D Ascending Staircase + Live Leaderboard -->
+  <main class="relative z-10 flex-1 grid grid-cols-12 gap-5 my-4 min-h-0">
+    <!-- Staircase Arena with Animated Video-Like Stage Backdrop (9 cols) -->
+    <section class="col-span-9 relative rounded-3xl border border-indigo-400/30 p-6 overflow-hidden flex flex-col justify-end bg-slate-950/55 backdrop-blur-sm shadow-2xl">
+      <!-- Moving Aurora & Stage Spotlights Layer -->
+      <div class="absolute inset-0 overflow-hidden pointer-events-none">
+        <div class="moving-cyber-grid absolute inset-0 opacity-60"></div>
+        <div class="aurora-orb-1 absolute -top-24 -left-24 w-[36rem] h-[36rem] rounded-full bg-indigo-600/30 blur-3xl"></div>
+        <div class="aurora-orb-2 absolute -bottom-24 -right-24 w-[36rem] h-[36rem] rounded-full bg-fuchsia-600/25 blur-3xl"></div>
+        <div class="aurora-orb-1 absolute top-1/4 left-1/3 w-[28rem] h-[28rem] rounded-full bg-sky-500/20 blur-3xl"></div>
+
+        <!-- Sweeping Stadium Spotlight Cones -->
+        <div class="spotlight-beam-left absolute bottom-0 left-[18%] w-56 h-[130%] bg-gradient-to-t from-amber-400/25 via-indigo-400/10 to-transparent blur-xl"></div>
+        <div class="spotlight-beam-right absolute bottom-0 right-[22%] w-56 h-[130%] bg-gradient-to-t from-sky-400/25 via-purple-400/10 to-transparent blur-xl"></div>
+      </div>
+
+      <div class="relative z-10 absolute top-4 left-6 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-indigo-200/90">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+        <span>LIVE CLIMBING ARENA • EACH CORRECT SPELLING = +1 STEP UP</span>
+      </div>
+
+      <!-- Staircase Container -->
+      <div id="staircaseContainer" class="relative z-10 w-full h-[85%]"></div>
+    </section>
+
+    <!-- Live Side Leaderboard & Stats (3 cols) -->
+    <aside class="col-span-3 bg-slate-900/75 border border-indigo-500/25 rounded-3xl p-5 flex flex-col justify-between overflow-hidden backdrop-blur-md shadow-xl">
+      <div>
+        <h2 class="font-display text-xl font-bold text-amber-300 mb-3 flex items-center justify-between">
+          <span>📊 LIVE RANKINGS</span>
+          <span class="text-xs font-sans text-emerald-400 font-bold">● LIVE</span>
+        </h2>
+        <div id="sideRankings" class="space-y-2.5"></div>
+      </div>
+
+      <div class="border-t border-slate-800 pt-3">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">⚡ LIVE COMMENTARY</div>
+        <div id="liveFeed" class="space-y-1.5 text-xs text-slate-300 max-h-36 overflow-hidden"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // Animated Background Canvas: Floating Alphabet Letters, Shooting Energy Streaks & Glowing Bokeh
+    (function initLiveStageBackdrop() {
+      const canvas = document.getElementById('bgMotionCanvas');
+      const ctx = canvas.getContext('2d');
+      let w, h;
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ★✦⚡';
+      const floatingGlyphs = Array.from({ length: 34 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        char: letters[Math.floor(Math.random() * letters.length)],
+        size: 14 + Math.random() * 24,
+        speedY: 0.35 + Math.random() * 0.85,
+        speedX: (Math.random() - 0.5) * 0.4,
+        alpha: 0.08 + Math.random() * 0.18,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.015,
+        color: ['#fbbf24', '#38bdf8', '#a78bfa', '#34d399', '#f472b6'][Math.floor(Math.random() * 5)]
+      }));
+
+      const energyStreaks = Array.from({ length: 14 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        len: 80 + Math.random() * 140,
+        speed: 3 + Math.random() * 4.5,
+        alpha: 0.12 + Math.random() * 0.2
+      }));
+
+      function animate() {
+        ctx.clearRect(0, 0, w, h);
+
+        // Diagonal light streaks
+        energyStreaks.forEach(s => {
+          s.x += s.speed;
+          s.y -= s.speed * 0.45;
+          if (s.x > w + 200 || s.y < -200) {
+            s.x = -150;
+            s.y = Math.random() * h * 1.2;
+          }
+          const grad = ctx.createLinearGradient(s.x, s.y, s.x - s.len, s.y + s.len * 0.45);
+          grad.addColorStop(0, `rgba(56, 189, 248, ${s.alpha})`);
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(s.x - s.len, s.y + s.len * 0.45);
+          ctx.stroke();
+        });
+
+        // Rising glowing spelling letters & stars
+        floatingGlyphs.forEach(g => {
+          g.y -= g.speedY;
+          g.x += g.speedX;
+          g.rot += g.rotSpeed;
+          if (g.y < -40) {
+            g.y = h + 40;
+            g.x = Math.random() * w;
+          }
+          ctx.save();
+          ctx.translate(g.x, g.y);
+          ctx.rotate(g.rot);
+          ctx.globalAlpha = g.alpha;
+          ctx.fillStyle = g.color;
+          ctx.font = `700 ${g.size}px Fredoka, sans-serif`;
+          ctx.fillText(g.char, 0, 0);
+          ctx.restore();
+        });
+
+        requestAnimationFrame(animate);
+      }
+      animate();
+    })();
+
+    const socket = io();
+    let currentRoom = null;
+    let timerInterval = null;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type = 'sine', duration = 0.18, delay = 0) {
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(0.14, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration);
+      } catch (e) {}
+    }
+
+    function playClimbSound(stage) {
+      const base = 340 + stage * 35;
+      playTone(base, 'triangle', 0.14, 0);
+      playTone(base * 1.25, 'sine', 0.2, 0.08);
+    }
+
+    function playVictoryFanfare() {
+      const notes = [523.25, 659.25, 783.99, 1046.50, 783.99, 1046.50];
+      const times = [0, 0.14, 0.28, 0.42, 0.65, 0.82];
+      notes.forEach((n, i) => playTone(n, 'triangle', 0.35, times[i]));
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('pin')) {
+      document.getElementById('pinInput').value = urlParams.get('pin');
+      connectSpectator();
+    }
+
+    function connectSpectator() {
+      const code = document.getElementById('pinInput').value.trim();
+      if (!code) return;
+      socket.emit('join_spectator', { code });
+    }
+
+    function startTimer(startTime) {
+      clearInterval(timerInterval);
+      if (!startTime) {
+        document.getElementById('hudTimer').textContent = '00:00';
+        return;
+      }
+      timerInterval = setInterval(() => {
+        const sec = Math.floor((Date.now() - startTime) / 1000);
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        document.getElementById('hudTimer').textContent = `${m}:${s}`;
+      }, 500);
+    }
+
+    function renderArena(room, climbedPlayerId = null) {
+      currentRoom = room;
+      document.getElementById('pinOverlay').classList.add('hidden');
+      document.getElementById('hudPin').textContent = room.code;
+      document.getElementById('hudMode').textContent = room.mode.toUpperCase();
+      document.getElementById('hudGoal').textContent = `STAGE ${room.totalStages}`;
+
+      if (room.status === 'playing') startTimer(room.startTime);
+      if (room.status === 'lobby') {
+        clearInterval(timerInterval);
+        document.getElementById('hudTimer').textContent = '00:00';
+        document.getElementById('victoryOverlay').classList.add('hidden');
+      }
+
+      const container = document.getElementById('staircaseContainer');
+      const total = room.totalStages;
+      const stepWidthPct = 100 / (total + 1);
+      const stepHeightPct = 88 / total;
+
+      let stepsHtml = '';
+      for (let s = 0; s <= total; s++) {
+        const leftPct = s * stepWidthPct;
+        const heightPct = Math.max(8, (s + 0.6) * stepHeightPct);
+        const isSummit = s === total;
+        const occupied = room.players.some(p => p.stage === s);
+
+        stepsHtml += `
+          <div class="stair-step ${occupied ? 'occupied' : ''} absolute bottom-0 rounded-t-xl border border-indigo-400/40 flex flex-col items-center justify-start pt-2 ${
+            isSummit
+              ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-700 text-slate-950'
+              : s === 0
+              ? 'bg-slate-800/85 text-slate-300'
+              : 'bg-gradient-to-b from-indigo-600/80 to-slate-900/90 text-indigo-100'
+          }" style="left: ${leftPct}%; width: ${stepWidthPct - 0.6}%; height: ${heightPct}%;">
+            ${isSummit ? '<div class="trophy-float text-3xl -mt-10">🏆</div>' : ''}
+            <span class="text-xs font-black tracking-tighter">${s === 0 ? 'START' : 'S' + s}</span>
+          </div>
+        `;
+      }
+
+      room.players.forEach((p) => {
+        const s = Math.min(p.stage, total);
+        const stepTopHeight = Math.max(8, (s + 0.6) * stepHeightPct);
+        const sameStepPlayers = room.players.filter(x => x.stage === p.stage);
+        const subIdx = sameStepPlayers.findIndex(x => x.id === p.id);
+        const spreadOffset = (subIdx - (sameStepPlayers.length - 1) / 2) * 18;
+        const leftCenter = (s + 0.5) * stepWidthPct;
+        const isHopping = p.id === climbedPlayerId ? 'hopping' : '';
+
+        stepsHtml += `
+          <div class="climber-token ${isHopping} absolute z-20 flex flex-col items-center"
+               style="left: calc(${leftCenter}% + ${spreadOffset}px); bottom: calc(${stepTopHeight}% + 6px); transform: translateX(-50%);">
+            <div class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold whitespace-nowrap shadow-lg mb-1 border"
+                 style="background: #0f172a; border-color: ${p.color}; color: #fff;">
+              ${p.name} <span style="color:${p.color}">S${p.stage}</span> ${p.streak >= 3 ? '🔥' + p.streak : ''}
+            </div>
+            <div class="text-4xl drop-shadow-[0_6px_10px_rgba(0,0,0,0.85)]">${p.avatar}</div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = stepsHtml;
+
+      const sorted = [...room.players].sort((a, b) => b.stage - a.stage || (a.finishTime || 9999) - (b.finishTime || 9999));
+      document.getElementById('sideRankings').innerHTML = sorted.map((p, i) => {
+        const acc = p.attempts > 0 ? Math.round((p.correctCount / p.attempts) * 100) : 100;
+        return `
+          <div class="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="font-display text-lg font-bold w-6 text-center ${i === 0 ? 'text-amber-400' : 'text-slate-400'}">#${i + 1}</span>
+              <span class="text-2xl">${p.avatar}</span>
+              <div>
+                <div class="font-bold text-sm text-white leading-tight">${p.name}</div>
+                <div class="text-[11px] text-slate-400">Acc: ${acc}% ${p.streak >= 2 ? '• 🔥' + p.streak : ''}</div>
+              </div>
+            </div>
+            <div class="font-display text-lg font-bold px-2.5 py-1 rounded-xl bg-slate-950 text-amber-300">
+              S${p.stage}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('liveFeed').innerHTML = room.feed.map(item => `
+        <div class="px-2.5 py-1.5 rounded-lg bg-slate-800/70 border-l-2 border-amber-400 truncate">${item.text}</div>
+      `).join('');
+    }
+
+    function triggerCinematicVictory(room) {
+      clearInterval(timerInterval);
+      playVictoryFanfare();
+
+      const sorted = [...room.players].sort((a, b) => b.stage - a.stage || (a.finishTime || 9999) - (b.finishTime || 9999));
+      const winner = sorted[0];
+
+      const overlay = document.getElementById('victoryOverlay');
+      const spotlight = document.getElementById('championSpotlight');
+      const podium = document.getElementById('standingsPodium');
+
+      overlay.classList.remove('hidden');
+      spotlight.classList.remove('hidden', 'scale-75', 'opacity-0');
+      podium.classList.add('hidden');
+
+      document.getElementById('champAvatar').textContent = winner ? winner.avatar : '🏆';
+      document.getElementById('champName').textContent = room.mode === '2v2' && winner.team ? `TEAM ${winner.team}` : (winner ? winner.name : 'CHAMPION');
+      document.getElementById('champTime').textContent = winner && winner.finishTime ? `Summit Conquered in ${winner.finishTime}s!` : 'Arena Champion!';
+
+      confetti({ particleCount: 130, spread: 80, origin: { y: 0.6 } });
+      setTimeout(() => confetti({ particleCount: 90, angle: 60, spread: 65, origin: { x: 0 } }), 400);
+      setTimeout(() => confetti({ particleCount: 90, angle: 120, spread: 65, origin: { x: 1 } }), 700);
+
+      setTimeout(() => {
+        spotlight.classList.add('hidden');
+        podium.classList.remove('hidden');
+
+        const p1 = sorted[0];
+        const p2 = sorted[1];
+        const p3 = sorted[2];
+
+        const makeCol = (player, rank, heightClass, bgClass, delaySec) => {
+          if (!player) return `<div></div>`;
+          const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
+          return `
+            <div class="podium-rise flex flex-col items-center justify-end h-full" style="animation-delay: ${delaySec}s; opacity: 0;">
+              <div class="text-5xl mb-2">${player.avatar}</div>
+              <div class="font-bold text-lg text-white mb-1">${player.name}</div>
+              <div class="text-xs text-amber-300 font-bold mb-2">Stage ${player.stage}/${room.totalStages}</div>
+              <div class="w-full ${heightClass} ${bgClass} rounded-t-3xl flex flex-col items-center justify-center shadow-2xl border-t-2 border-white/30">
+                <span class="text-4xl">${medal}</span>
+                <span class="font-display text-2xl font-black text-slate-950 mt-1">#${rank}</span>
+              </div>
+            </div>
+          `;
+        };
+
+        document.getElementById('podiumColumns').innerHTML =
+          makeCol(p2, 2, 'h-44', 'bg-gradient-to-b from-slate-300 to-slate-500', 0.35) +
+          makeCol(p1, 1, 'h-60', 'bg-gradient-to-b from-amber-300 via-yellow-400 to-amber-600', 0.7) +
+          makeCol(p3, 3, 'h-36', 'bg-gradient-to-b from-orange-400 to-amber-800', 0.05);
+
+        const rest = sorted.slice(3);
+        document.getElementById('restLeaderboard').innerHTML = rest.map((p, idx) => `
+          <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-between">
+            <span class="font-bold text-sm">#${idx + 4} ${p.avatar} ${p.name}</span>
+            <span class="text-xs text-amber-300 font-bold">Stage ${p.stage}</span>
+          </div>
+        `).join('');
+      }, 3400);
+    }
+
+    socket.on('spectator_joined', room => renderArena(room));
+    socket.on('room_update', room => renderArena(room));
+    socket.on('match_countdown', ({ seconds }) => {
+      const ov = document.getElementById('countdownOverlay');
+      const num = document.getElementById('countdownNumber');
+      ov.classList.remove('hidden');
+      let c = seconds;
+      num.textContent = c;
+      playTone(440, 'sine', 0.2);
+      const iv = setInterval(() => {
+        c--;
+        if (c > 0) {
+          num.textContent = c;
+          playTone(440, 'sine', 0.2);
+        } else if (c === 0) {
+          num.textContent = 'SPELL!';
+          playTone(880, 'triangle', 0.4);
+        } else {
+          clearInterval(iv);
+          ov.classList.add('hidden');
+        }
+      }, 950);
+    });
+    socket.on('match_started', room => renderArena(room));
+    socket.on('player_climbed', data => {
+      playClimbSound(data.newStage);
+      renderArena(data.room, data.playerId);
+    });
+    socket.on('player_stumbled', data => renderArena(data.room));
+    socket.on('match_finished', room => {
+      renderArena(room);
+      triggerCinematicVictory(room);
+    });
+    socket.on('room_reset', room => renderArena(room));
+    socket.on('error_msg', msg => alert(msg));
+  </script>
+</body>
+</html>

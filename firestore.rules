@@ -1,0 +1,22 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{roomId} {
+      allow create: if request.auth != null
+        && request.resource.data.hostUid == request.auth.uid;
+      allow read, delete: if request.auth != null
+        && resource.data.hostUid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.hostUid == request.auth.uid
+        && request.resource.data.hostUid == request.auth.uid;
+    }
+
+    match /matches/{matchId} {
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid;
+    }
+  }
+}
