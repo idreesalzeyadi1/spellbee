@@ -104,6 +104,7 @@
     let currentPuzzle = null;
     let userFill = [];
     let isLocked = false;
+    let isSubmitting = false;
 
     function setTeam(t) {
       selectedTeam = t;
@@ -132,6 +133,7 @@
 
     function renderPuzzle(stage, totalStages, puzzle) {
       currentPuzzle = puzzle;
+      isSubmitting = false;
       userFill = [...puzzle.pattern];
       document.getElementById('stageIndicator').textContent = `Stage ${stage} / ${totalStages}`;
       document.getElementById('clueText').textContent = puzzle.clue;
@@ -168,16 +170,17 @@
     }
 
     function fillNextBlank(letter) {
-      if (isLocked) return;
+      if (isLocked || isSubmitting) return;
       const nextIdx = userFill.findIndex(ch => ch === '_');
       if (nextIdx !== -1) {
         userFill[nextIdx] = letter.toUpperCase();
         renderSlotsAndTiles();
+        if (!userFill.includes('_')) submitSpelling();
       }
     }
 
     function removeSlot(idx) {
-      if (isLocked) return;
+      if (isLocked || isSubmitting) return;
       if (currentPuzzle.pattern[idx] === '_') {
         userFill[idx] = '_';
         renderSlotsAndTiles();
@@ -185,23 +188,24 @@
     }
 
     function clearBlanks() {
-      if (isLocked || !currentPuzzle) return;
+      if (isLocked || isSubmitting || !currentPuzzle) return;
       userFill = [...currentPuzzle.pattern];
       renderSlotsAndTiles();
     }
 
     function submitSpelling() {
-      if (isLocked || !currentPuzzle) return;
+      if (isLocked || isSubmitting || !currentPuzzle) return;
       if (userFill.includes('_')) {
         document.getElementById('feedbackMsg').textContent = '⚠️ Fill all missing blanks first!';
         document.getElementById('feedbackMsg').className = 'text-center text-sm font-bold mt-3 h-5 text-amber-400';
         return;
       }
+      isSubmitting = true;
       socket.emit('submit_answer', { code: roomCode, answer: userFill.join('') });
     }
 
     document.addEventListener('keydown', (e) => {
-      if (document.getElementById('gameCard').classList.contains('hidden') || isLocked) return;
+      if (document.getElementById('gameCard').classList.contains('hidden') || isLocked || isSubmitting) return;
       if (/^[a-zA-Z]$/.test(e.key)) {
         fillNextBlank(e.key);
       } else if (e.key === 'Backspace') {
@@ -233,6 +237,7 @@
     });
 
     socket.on('answer_result', ({ correct, stage, streak, nextPuzzle }) => {
+      isSubmitting = false;
       const card = document.getElementById('gameCard');
       const fb = document.getElementById('feedbackMsg');
       if (correct) {
@@ -261,17 +266,22 @@
     });
 
     socket.on('match_finished', () => {
+      isSubmitting = false;
       document.getElementById('gameCard').classList.add('hidden');
       document.getElementById('finishCard').classList.remove('hidden');
     });
 
     socket.on('room_reset', () => {
+      isSubmitting = false;
       document.getElementById('gameCard').classList.add('hidden');
       document.getElementById('finishCard').classList.add('hidden');
       document.getElementById('lobbyCard').classList.remove('hidden');
     });
 
-    socket.on('error_msg', msg => alert(msg));
+    socket.on('error_msg', msg => {
+      isSubmitting = false;
+      alert(msg);
+    });
   </script>
 </body>
 </html>

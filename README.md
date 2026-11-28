@@ -25,15 +25,23 @@ The host panel saves each room's latest state (including players and live scores
 to the `rooms` collection in the `spellbee-9f872` Firestore project. Completed
 match standings and results are saved as separate documents in `matches`.
 
-Before using persistence, enable **Authentication → Sign-in method → Anonymous**
-in Firebase, create a Firestore database, and deploy the repository's
-`firestore.rules` using the Firebase CLI:
+Before using persistence:
+
+1. In Firebase Console, open **Authentication → Get started → Sign-in method**
+   and enable **Anonymous**.
+2. Create a Firestore database.
+3. From this repository folder, deploy `firestore.rules` using the Firebase CLI:
 
 ```bash
-firebase deploy --only firestore:rules
+firebase login
+firebase deploy --only firestore:rules --project spellbee-9f872
 ```
 
 The rules restrict room and result access to the anonymous account that created
 the room. The Firebase web API key is part of the browser app configuration;
 Firestore security is enforced by the deployed rules, not by keeping that key
 secret.
+
+If the host panel shows `auth/configuration-not-found`, Authentication has not
+been configured for this Firebase project or Anonymous sign-in is still
+disabled. Enable it as above, then reload the host panel.

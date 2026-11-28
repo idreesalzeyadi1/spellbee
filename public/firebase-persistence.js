@@ -31,10 +31,20 @@ function setStatus(message, isError = false) {
   }));
 }
 
+function explainFirebaseError(error) {
+  if (error.code === 'auth/configuration-not-found') {
+    return 'Firebase Authentication is not configured. In Firebase Console, open Authentication > Sign-in method and enable Anonymous.';
+  }
+  if (error.code === 'permission-denied') {
+    return "Firestore access denied. Deploy this project's firestore.rules, then try again.";
+  }
+  return error.message || 'Unknown Firebase error.';
+}
+
 const ready = signInAnonymously(auth)
   .then(({ user }) => ({ uid: user.uid }))
   .catch(error => {
-    setStatus(`Firebase sign-in failed: ${error.message}`, true);
+    setStatus(`Firebase sign-in failed: ${explainFirebaseError(error)}`, true);
     throw error;
   });
 
@@ -49,7 +59,7 @@ async function saveRoom(room) {
     await writes;
     setStatus('Room and player data saved to Firebase.');
   } catch (error) {
-    setStatus(`Could not save room data: ${error.message}`, true);
+    setStatus(`Could not save room data: ${explainFirebaseError(error)}`, true);
     throw error;
   }
 }
@@ -75,7 +85,7 @@ async function saveFinishedMatch(room) {
     setStatus('Match results saved to Firebase.');
   } catch (error) {
     completedMatches.delete(matchKey);
-    setStatus(`Could not save match results: ${error.message}`, true);
+    setStatus(`Could not save match results: ${explainFirebaseError(error)}`, true);
     throw error;
   }
 }
